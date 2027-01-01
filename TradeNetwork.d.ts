@@ -35,6 +35,8 @@ export declare class TradeNetwork {
   constructor(registries: TradeNetworkRegistries, routes: TradeRoutes);
   /** The group `city` is in: itself alone when it's joined to nothing. */
   groupOf(city: City): TradeGroup;
+  /** The group of `player`'s cities that `tile` is joined to, whoever's it is, or `null` of one that none is. */
+  groupAt(player: Player, tile: Tile): TradeGroup | null;
   /** The groups `player`'s cities make, each city in one, with what is lent gone from the capital's and what is borrowed in it. */
   groups(player: Player): TradeGroup[];
   /** `player`'s capital, or `null` while they have none. */

@@ -304,6 +304,37 @@ describe('TradeNetwork', (): void => {
     ).to.equal(true);
   });
 
+  it('should say which group a tile is in, with what is lent', (): void => {
+    const { at, city, network, player, rival } = draw(
+      ['A#iU', '....', 'B#..'],
+      {
+        loans: ({ player, rival }) => [
+          {
+            amount: () => 1,
+            from: () => player,
+            resource: () => Iron,
+            to: () => rival,
+          },
+        ],
+      }
+    );
+
+    expect(network.groupAt(player, at(1, 0))).to.equal(
+      network.groupOf(city('A'))
+    );
+    expect(network.groupAt(player, at(1, 0))!.resources.has(Iron)).to.equal(
+      false
+    );
+    expect(network.groupAt(player, at(1, 2))).to.equal(
+      network.groupOf(city('B'))
+    );
+    // Somebody else's city, at the end of our road.
+    expect(network.groupAt(rival, at(1, 0))!.cities.has(city('U'))).to.equal(
+      true
+    );
+    expect(network.groupAt(player, at(1, 1))).to.equal(null);
+  });
+
   it('should leave a destroyed city out', (): void => {
     const { city, counts, destroyed, network, player } = draw(['A#iB']);
 
