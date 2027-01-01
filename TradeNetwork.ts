@@ -219,6 +219,7 @@ export class TradeNetwork {
     const routes = this._routes,
       cityAt = new Map<Tile, City>(cities.map((city) => [city.tile(), city])),
       carries = routes.carriesTrade(player),
+      joins = routes.joins?.(player) ?? ((): boolean => true),
       supplies = routes.supplies(player),
       passes = (tile: Tile): boolean => cityAt.has(tile) || carries(tile),
       joined = new Set<City>(),
@@ -239,8 +240,10 @@ export class TradeNetwork {
           joined.add(city);
         }
 
-        tile.getNeighbours().forEach((next: Tile): void => {
-          if (!reached.has(next) && passes(next)) {
+        const from = tile;
+
+        from.getNeighbours().forEach((next: Tile): void => {
+          if (!reached.has(next) && passes(next) && joins(from, next)) {
             reached.add(next);
             queue.push(next);
           }

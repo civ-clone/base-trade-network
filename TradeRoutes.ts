@@ -39,6 +39,12 @@ export interface TradeRoutes {
   carriesTrade(player: Player): (tile: Tile) => boolean;
   /** Water `player`'s trade can't sail across (`sails`), for its enemies' ships. None, unless it says. */
   closedTo?(player: Player): Set<Tile>;
+  /**
+   * Whether trade goes straight from one tile to another beside it, where both carry it (`carriesTrade`, or a city): for
+   *  a rule set where a road doesn't meet the sea but in a city, say. The same answer is wanted either way round. It
+   *  does, unless this says otherwise.
+   */
+  joins?(player: Player): (from: Tile, to: Tile) => boolean;
   /** What `player` lends and borrows. Nothing, unless it says. */
   loansOf?(player: Player): Loan[];
   /** Which of `cities` `player`'s trade sails from: those with a Harbour, say. None, where the water carries it. */
