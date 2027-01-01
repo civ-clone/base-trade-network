@@ -29,15 +29,25 @@ export interface TradeRoutes {
   airports?(player: Player, cities: City[]): City[];
   /** Which of `cities` is `player`'s capital, which what they lend leaves and what they borrow reaches. */
   capital(player: Player, cities: City[]): City | null;
-  /** Which tiles `player`'s trade goes over land across: by a road there, say. A city's own tile always carries it. */
+  /**
+   * Which tiles carry `player`'s trade from one to the next: by a road there, say, or a river or coast where trade needs
+   *  no Harbour. A city's own tile always does. What is on them is joined (`supplies`), and so is a road that meets
+   *  them, neither of which is so of water that is only sailed across (`sails`). Nothing here heeds `closedTo`: where
+   *  enemies' ships close water that carries trade, this has to leave it out. Trade with another player goes this way
+   *  only where both of theirs is carried.
+   */
   carriesTrade(player: Player): (tile: Tile) => boolean;
-  /** Water `player`'s trade can't pass, for its enemies' ships. None, unless it says. */
+  /** Water `player`'s trade can't sail across (`sails`), for its enemies' ships. None, unless it says. */
   closedTo?(player: Player): Set<Tile>;
   /** What `player` lends and borrows. Nothing, unless it says. */
   loansOf?(player: Player): Loan[];
-  /** Which of `cities` `player`'s trade goes by water from: those with a Harbour, or every one by the sea. */
+  /** Which of `cities` `player`'s trade sails from: those with a Harbour, say. None, where the water carries it. */
   ports(player: Player, cities: City[]): City[];
-  /** Which tiles `player`'s trade can cross by water. */
+  /**
+   * Which water `player`'s trade can cross between `ports`. It joins them and nothing on the way: not what is in the
+   *  water, nor a road that only reaches the shore (see `carriesTrade`). Trade with another player's ports needs only
+   *  one of the two to be able to cross.
+   */
   sails(player: Player): (tile: Tile) => boolean;
   /** What `player` gets from a tile joined to a city of theirs, one for each source: nothing from what isn't theirs. */
   supplies(player: Player): (tile: Tile) => Resource[];

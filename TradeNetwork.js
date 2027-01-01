@@ -3,11 +3,12 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TradeNetwork = void 0;
 const joinedByWater_1 = require("./joinedByWater");
 /**
- * Which of a player's cities are joined, and what they share, by what a rule set says joins them (`TradeRoutes`): a way
- *  over land between them, a port in each and a way by water between those, or an airport in each.
+ * Which of a player's cities are joined, and what they share, by what a rule set says joins them (`TradeRoutes`): tiles
+ *  that carry trade between them, a port in each and a way by water between those, or an airport in each.
  *
  * Worked out when first asked for, and again once anything it depends on has changed: what a city may build asks for it
- *  over and over. Borders that move, ships that sail and buildings that are lost within a turn count from the next.
+ *  over and over. Borders that move, ships that sail and buildings that are lost or
+ *  swapped for others within a turn count from the next.
  */
 class TradeNetwork {
     constructor(registries, routes) {
@@ -59,7 +60,7 @@ class TradeNetwork {
         var _a, _b;
         return (_b = (_a = this.reachOf(player).capital) === null || _a === void 0 ? void 0 : _a.city) !== null && _b !== void 0 ? _b : null;
     }
-    /** Whether a way over land joins `tile` to `player`'s capital, or to any city that is joined to it. */
+    /** Whether tiles that carry trade join `tile` to `player`'s capital, or to any city that is joined to it. */
     reaches(player, tile) {
         return this.reachOf(player).land.some(({ tiles }) => tiles.has(tile));
     }

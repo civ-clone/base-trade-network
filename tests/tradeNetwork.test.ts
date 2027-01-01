@@ -11,22 +11,28 @@ class Wine {}
 
 /**
  * A map drawn in letters, each tile beside the eight round it: `#` a road, `~` water, `A` to `F` one player's cities and
- *  `U` to `Z` the other's, `i` Iron and `w` Wine, each with a road, and `.` nothing.
+ *  `U` to `Z` the other's, `i` Iron and `w` Wine, each with a road, `f` Wine in the water, and `.` nothing.
  */
 const draw = (
   rows: string[],
   {
     air = '',
     capitals = 'AU',
+    carries = () => '#iw',
     closed = [],
+    closedToRival = closed,
     loans = () => [],
     ports = '',
+    sails = () => '~',
   }: {
     air?: string;
     capitals?: string;
+    carries?: (who: 'player' | 'rival') => string;
     closed?: [x: number, y: number][];
+    closedToRival?: [x: number, y: number][];
     loans?: (players: { player: Player; rival: Player }) => Loan[];
     ports?: string;
+    sails?: (who: 'player' | 'rival') => string;
   } = {}
 ) => {
   const [player, rival] = [{ id: 'player' }, { id: 'rival' }] as unknown as [
@@ -36,6 +42,8 @@ const draw = (
     tiles = new Map<string, Tile>(),
     letterOn = new Map<Tile, string>(),
     cities = new Map<string, City>(),
+    destroyed = new Set<string>(),
+    nameOf = (who: Player) => (who === player ? 'player' : 'rival'),
     at = (x: number, y: number): Tile => tiles.get(`${x},${y}`)!;
 
   rows.forEach((row, y) =>
@@ -54,7 +62,7 @@ const draw = (
 
       if (/[A-FU-Z]/.test(letter)) {
         cities.set(letter, {
-          destroyed: () => false,
+          destroyed: () => destroyed.has(letter),
           player: () => (letter < 'U' ? player : rival),
           tile: () => tile,
         } as unknown as City);
@@ -64,7 +72,13 @@ const draw = (
 
   const asked = { land: 0 },
     turn = { value: () => turn.now, now: 1 },
-    improvements = { length: 0 },
+    counts = {
+      cityImprovements: { length: 0 },
+      cities: { getByPlayer: (who: Player) => byPlayer(who), length: 0 },
+      interactions: { length: 0 },
+      tileImprovements: { length: 0 },
+    },
+    research = { completed: 0 },
     among = (letters: string, some: City[]): City[] =>
       some.filter((city) => letters.includes(letterOn.get(city.tile())!)),
     byPlayer = (who: Player): City[] =>
@@ -72,29 +86,39 @@ const draw = (
     routes: TradeRoutes = {
       airports: (_, some) => among(air, some),
       capital: (_, some) => among(capitals, some)[0] ?? null,
-      carriesTrade: () => (tile) => {
+      carriesTrade: (who) => (tile) => {
         asked.land++;
 
-        return /[#iwA-Z]/.test(letterOn.get(tile)!);
+        const letter = letterOn.get(tile)!;
+
+        return /[A-Z]/.test(letter) || carries(nameOf(who)).includes(letter);
       },
-      closedTo: () => new Set(closed.map(([x, y]) => at(x, y))),
+      closedTo: (who) =>
+        new Set(
+          (who === player ? closed : closedToRival).map(([x, y]) => at(x, y))
+        ),
       loansOf: () => loans({ player, rival }),
       ports: (_, some) => among(ports, some),
-      sails: () => (tile) => letterOn.get(tile) === '~',
+      sails: (who) => (tile) =>
+        sails(nameOf(who)).includes(letterOn.get(tile)!),
       supplies: () => (tile) =>
-        (({ i: [Iron], w: [Wine] } as { [letter: string]: Resource[] })[
-          letterOn.get(tile)!
-        ] ?? []),
+        ((
+          { f: [Wine], i: [Iron], w: [Wine] } as {
+            [letter: string]: Resource[];
+          }
+        )[letterOn.get(tile)!] ?? []),
     },
     network = new TradeNetwork(
       {
-        cityImprovementRegistry: improvements,
-        cityRegistry: { getByPlayer: byPlayer, length: cities.size },
-        interactionRegistry: { length: 0 },
+        cityImprovementRegistry: counts.cityImprovements,
+        cityRegistry: counts.cities,
+        interactionRegistry: counts.interactions,
         playerResearchRegistry: {
-          getByPlayer: () => ({ complete: () => [] }),
+          getByPlayer: () => ({
+            complete: () => Array(research.completed).fill('advance'),
+          }),
         },
-        tileImprovementRegistry: { length: 0 },
+        tileImprovementRegistry: counts.tileImprovements,
         turn,
       } as any,
       routes
@@ -104,9 +128,11 @@ const draw = (
     asked,
     at,
     city: (letter: string): City => cities.get(letter)!,
-    improvements,
+    counts,
+    destroyed,
     network,
     player,
+    research,
     rival,
     turn,
   };
@@ -198,7 +224,7 @@ describe('TradeNetwork', (): void => {
   });
 
   it('should work the groups out again only once something has changed', (): void => {
-    const { asked, city, improvements, network, turn } = draw(['A#B']);
+    const { asked, city, counts, network, research, turn } = draw(['A#B']);
 
     network.groupOf(city('A'));
 
@@ -207,13 +233,111 @@ describe('TradeNetwork', (): void => {
     network.groupOf(city('B'));
     expect(asked.land).to.equal(once);
 
-    improvements.length++;
-    network.groupOf(city('A'));
-    expect(asked.land).to.equal(2 * once);
+    [
+      () => counts.cities.length++,
+      () => counts.cityImprovements.length++,
+      () => counts.interactions.length++,
+      () => counts.tileImprovements.length++,
+      () => research.completed++,
+      () => turn.now++,
+    ].forEach((change, index): void => {
+      change();
+      network.groupOf(city('A'));
+      network.groupOf(city('B'));
+      expect(asked.land).to.equal((index + 2) * once);
+    });
+  });
 
-    turn.now++;
-    network.groupOf(city('A'));
-    expect(asked.land).to.equal(3 * once);
+  it('should have what is in water that carries trade, and roads that meet it, unlike water that is sailed', (): void => {
+    const rows = ['.i..', 'AffB'],
+      had = (options: Parameters<typeof draw>[1]): (number | boolean)[] => {
+        const { at, city, network, player } = draw(rows, options);
+
+        return [
+          network.sources(city('B'), Iron),
+          network.sources(city('B'), Wine),
+          network.reaches(player, at(2, 1)),
+        ];
+      };
+
+    expect(had({ ports: 'AB', sails: () => 'f' })).to.eql([1, 0, false]);
+    expect(had({ carries: () => '#if' })).to.eql([1, 2, true]);
+
+    // A road that meets the water away from any city.
+    const coast = ['A~~~B', '..i..', '.....'],
+      iron = (options: Parameters<typeof draw>[1]): number => {
+        const { city, network } = draw(coast, options);
+
+        return network.sources(city('A'), Iron);
+      };
+
+    expect(iron({ ports: 'AB' })).to.equal(0);
+    expect(iron({ carries: () => '#i~' })).to.equal(1);
+    // Only what is sailed is closed by enemies' ships.
+    expect(iron({ carries: () => '#i~', closed: [[1, 0]] })).to.equal(1);
+  });
+
+  it('should leave a destroyed city out', (): void => {
+    const { city, counts, destroyed, network, player } = draw(['A#iB']);
+
+    expect(network.groups(player)[0].cities.size).to.equal(2);
+
+    destroyed.add('B');
+    expect([...network.groups(player)[0].cities]).to.eql([city('A')]);
+    expect(counts.cities.length).to.equal(0);
+  });
+
+  it('should need both players let through by land, either by water, and neither’s enemies in the way', (): void => {
+    const joined = (
+      rows: string[],
+      options: Parameters<typeof draw>[1]
+    ): boolean[] => {
+      const { network, player, rival } = draw(rows, options);
+
+      return [
+        network.areJoined(player, rival),
+        network.areJoined(rival, player),
+      ];
+    };
+
+    (['player', 'rival'] as const).forEach((one): void => {
+      expect(
+        joined(['A##U'], { carries: (who) => (who === one ? '#' : '') })
+      ).to.eql([false, false]);
+      expect(
+        joined(['A~~U'], {
+          ports: 'AU',
+          sails: (who) => (who === one ? '~' : ''),
+        })
+      ).to.eql([true, true]);
+      expect(
+        joined(['A~~U'], {
+          closed: one === 'player' ? [[1, 0]] : [],
+          closedToRival: one === 'rival' ? [[1, 0]] : [],
+          ports: 'AU',
+        })
+      ).to.eql([false, false]);
+    });
+  });
+
+  it('should heed a loan that changes, with nothing else changed', (): void => {
+    const lent = { amount: 1 },
+      { city, network } = draw(['iAi.U'], {
+        loans: ({ player, rival }) => [
+          {
+            amount: () => lent.amount,
+            from: () => player,
+            resource: () => Iron,
+            to: () => rival,
+          },
+        ],
+      }),
+      had = (): number[] =>
+        ['A', 'U'].map((letter) => network.sources(city(letter), Iron));
+
+    expect(had()).to.eql([1, 1]);
+    lent.amount = 2;
+    expect(had()).to.eql([0, 2]);
   });
 
   it('should have a city with no others by itself, for a rule set with no airports, loans or enemies’ ships', (): void => {

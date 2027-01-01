@@ -30,11 +30,12 @@ export interface TradeNetworkRegistries {
 }
 
 /**
- * Which of a player's cities are joined, and what they share, by what a rule set says joins them (`TradeRoutes`): a way
- *  over land between them, a port in each and a way by water between those, or an airport in each.
+ * Which of a player's cities are joined, and what they share, by what a rule set says joins them (`TradeRoutes`): tiles
+ *  that carry trade between them, a port in each and a way by water between those, or an airport in each.
  *
  * Worked out when first asked for, and again once anything it depends on has changed: what a city may build asks for it
- *  over and over. Borders that move, ships that sail and buildings that are lost within a turn count from the next.
+ *  over and over. Borders that move, ships that sail and buildings that are lost or
+ *  swapped for others within a turn count from the next.
  */
 export class TradeNetwork {
   private _joined = new Map<Player, Map<Player, [string, boolean]>>();
@@ -111,7 +112,7 @@ export class TradeNetwork {
     return this.reachOf(player).capital?.city ?? null;
   }
 
-  /** Whether a way over land joins `tile` to `player`'s capital, or to any city that is joined to it. */
+  /** Whether tiles that carry trade join `tile` to `player`'s capital, or to any city that is joined to it. */
   reaches(player: Player, tile: Tile): boolean {
     return this.reachOf(player).land.some(({ tiles }) => tiles.has(tile));
   }
