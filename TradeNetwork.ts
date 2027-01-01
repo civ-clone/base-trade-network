@@ -11,6 +11,8 @@ import { joinedByWater } from './joinedByWater';
 
 /** What a player has of their own, before anything is lent, and how far it reaches from their capital. */
 interface Reach {
+  /** The group each tile that carries trade, or has a city, is in. */
+  at: Map<Tile, TradeGroup>;
   capital: { city: City; group: TradeGroup } | null;
   groups: TradeGroup[];
   hasAirport: boolean;
@@ -57,6 +59,16 @@ export class TradeNetwork {
         resources: new Map(),
       }
     );
+  }
+
+  /** The group of `player`'s cities that `tile` is joined to, whoever's it is, or `null` of one that none is. */
+  groupAt(player: Player, tile: Tile): TradeGroup | null {
+    const reach = this.reachOf(player),
+      group = reach.at.get(tile);
+
+    return group === undefined
+      ? null
+      : this.groups(player)[reach.groups.indexOf(group)];
   }
 
   /** The groups `player`'s cities make, each city in one, with what is lent gone from the capital's and what is borrowed in it. */
@@ -219,6 +231,7 @@ export class TradeNetwork {
     const routes = this._routes,
       cityAt = new Map<Tile, City>(cities.map((city) => [city.tile(), city])),
       carries = routes.carriesTrade(player),
+      joins = routes.joins?.(player) ?? ((): boolean => true),
       supplies = routes.supplies(player),
       passes = (tile: Tile): boolean => cityAt.has(tile) || carries(tile),
       joined = new Set<City>(),
@@ -239,8 +252,10 @@ export class TradeNetwork {
           joined.add(city);
         }
 
-        tile.getNeighbours().forEach((next: Tile): void => {
-          if (!reached.has(next) && passes(next)) {
+        const from = tile;
+
+        from.getNeighbours().forEach((next: Tile): void => {
+          if (!reached.has(next) && passes(next) && joins(from, next)) {
             reached.add(next);
             queue.push(next);
           }
@@ -287,7 +302,8 @@ export class TradeNetwork {
       );
     }
 
-    const groups = new Map<number, TradeGroup>();
+    const at = new Map<Tile, TradeGroup>(),
+      groups = new Map<number, TradeGroup>();
 
     byLand.forEach((tiles, index): void => {
       const key = root(index),
@@ -297,6 +313,8 @@ export class TradeNetwork {
 
       tiles.forEach((tile): void => {
         const city = cityAt.get(tile);
+
+        at.set(tile, group);
 
         if (city !== undefined) {
           group.cities.add(city);
@@ -317,6 +335,7 @@ export class TradeNetwork {
       isJoinedTo = (city: City): boolean => isWithCapital(groupOf.get(city)!);
 
     return {
+      at,
       capital:
         capital === null
           ? null

@@ -26,6 +26,13 @@ class TradeNetwork {
             resources: new Map(),
         });
     }
+    /** The group of `player`'s cities that `tile` is joined to, whoever's it is, or `null` of one that none is. */
+    groupAt(player, tile) {
+        const reach = this.reachOf(player), group = reach.at.get(tile);
+        return group === undefined
+            ? null
+            : this.groups(player)[reach.groups.indexOf(group)];
+    }
     /** The groups `player`'s cities make, each city in one, with what is lent gone from the capital's and what is borrowed in it. */
     groups(player) {
         var _a, _b, _c;
@@ -125,8 +132,8 @@ class TradeNetwork {
         return (_a = this.groupOf(city).resources.get(resource)) !== null && _a !== void 0 ? _a : 0;
     }
     work(player, cities) {
-        var _a, _b, _c, _d;
-        const routes = this._routes, cityAt = new Map(cities.map((city) => [city.tile(), city])), carries = routes.carriesTrade(player), supplies = routes.supplies(player), passes = (tile) => cityAt.has(tile) || carries(tile), joined = new Set(), byLand = [];
+        var _a, _b, _c, _d, _e, _f;
+        const routes = this._routes, cityAt = new Map(cities.map((city) => [city.tile(), city])), carries = routes.carriesTrade(player), joins = (_b = (_a = routes.joins) === null || _a === void 0 ? void 0 : _a.call(routes, player)) !== null && _b !== void 0 ? _b : (() => true), supplies = routes.supplies(player), passes = (tile) => cityAt.has(tile) || carries(tile), joined = new Set(), byLand = [];
         cities.forEach((start) => {
             if (joined.has(start)) {
                 return;
@@ -137,8 +144,9 @@ class TradeNetwork {
                 if (city !== undefined) {
                     joined.add(city);
                 }
-                tile.getNeighbours().forEach((next) => {
-                    if (!reached.has(next) && passes(next)) {
+                const from = tile;
+                from.getNeighbours().forEach((next) => {
+                    if (!reached.has(next) && passes(next) && joins(from, next)) {
                         reached.add(next);
                         queue.push(next);
                     }
@@ -157,19 +165,20 @@ class TradeNetwork {
         const parent = byLand.map((_, index) => index), root = (index) => parent[index] === index ? index : root(parent[index]), join = (joinedCities) => joinedCities.slice(1).forEach((city) => {
             parent[root(groupOf.get(city))] = root(groupOf.get(joinedCities[0]));
         });
-        const airports = (_b = (_a = routes.airports) === null || _a === void 0 ? void 0 : _a.call(routes, player, cities)) !== null && _b !== void 0 ? _b : [], ports = routes.ports(player, cities);
+        const airports = (_d = (_c = routes.airports) === null || _c === void 0 ? void 0 : _c.call(routes, player, cities)) !== null && _d !== void 0 ? _d : [], ports = routes.ports(player, cities);
         join(airports);
         if (ports.length > 1) {
-            const closed = (_d = (_c = routes.closedTo) === null || _c === void 0 ? void 0 : _c.call(routes, player)) !== null && _d !== void 0 ? _d : new Set(), sails = routes.sails(player);
+            const closed = (_f = (_e = routes.closedTo) === null || _e === void 0 ? void 0 : _e.call(routes, player)) !== null && _f !== void 0 ? _f : new Set(), sails = routes.sails(player);
             (0, joinedByWater_1.joinedByWater)(ports, (tile) => !closed.has(tile) && sails(tile)).forEach(join);
         }
-        const groups = new Map();
+        const at = new Map(), groups = new Map();
         byLand.forEach((tiles, index) => {
             var _a;
             const key = root(index), group = (_a = groups.get(key)) !== null && _a !== void 0 ? _a : { cities: new Set(), resources: new Map() };
             groups.set(key, group);
             tiles.forEach((tile) => {
                 const city = cityAt.get(tile);
+                at.set(tile, group);
                 if (city !== undefined) {
                     group.cities.add(city);
                 }
@@ -181,6 +190,7 @@ class TradeNetwork {
         });
         const capital = routes.capital(player, cities), isWithCapital = (index) => capital !== null && root(index) === root(groupOf.get(capital)), isJoinedTo = (city) => isWithCapital(groupOf.get(city));
         return {
+            at,
             capital: capital === null
                 ? null
                 : { city: capital, group: groups.get(root(groupOf.get(capital))) },

@@ -21,6 +21,7 @@ const draw = (
     carries = () => '#iw',
     closed = [],
     closedToRival = closed,
+    joins = () => true,
     loans = () => [],
     ports = '',
     sails = () => '~',
@@ -30,6 +31,7 @@ const draw = (
     carries?: (who: 'player' | 'rival') => string;
     closed?: [x: number, y: number][];
     closedToRival?: [x: number, y: number][];
+    joins?: (from: string, to: string) => boolean;
     loans?: (players: { player: Player; rival: Player }) => Loan[];
     ports?: string;
     sails?: (who: 'player' | 'rival') => string;
@@ -97,6 +99,7 @@ const draw = (
         new Set(
           (who === player ? closed : closedToRival).map(([x, y]) => at(x, y))
         ),
+      joins: () => (from, to) => joins(letterOn.get(from)!, letterOn.get(to)!),
       loansOf: () => loans({ player, rival }),
       ports: (_, some) => among(ports, some),
       sails: (who) => (tile) =>
@@ -275,6 +278,61 @@ describe('TradeNetwork', (): void => {
     expect(iron({ carries: () => '#i~' })).to.equal(1);
     // Only what is sailed is closed by enemies' ships.
     expect(iron({ carries: () => '#i~', closed: [[1, 0]] })).to.equal(1);
+  });
+
+  it('should not go from what carries trade to what doesn’t meet it, but through a city', (): void => {
+    const roadOrCoast = (from: string, to: string): boolean =>
+        /[A-F]/.test(from + to) || from === to,
+      rows = ['A~~B', '#.~.', '..~~', 'C##~'],
+      { at, city, network } = draw(rows, {
+        carries: () => '#~',
+        joins: roadOrCoast,
+      }),
+      joined = (one: string, other: string): boolean =>
+        network.groupOf(city(one)).cities.has(city(other));
+
+    expect(joined('A', 'B')).to.equal(true);
+    // A road that only comes down to the water.
+    expect(joined('A', 'C')).to.equal(false);
+    expect(network.reaches(city('A').player(), at(0, 1))).to.equal(true);
+    expect(network.reaches(city('A').player(), at(1, 3))).to.equal(false);
+
+    const free = draw(rows, { carries: () => '#~' });
+
+    expect(
+      free.network.groupOf(free.city('A')).cities.has(free.city('C'))
+    ).to.equal(true);
+  });
+
+  it('should say which group a tile is in, with what is lent', (): void => {
+    const { at, city, network, player, rival } = draw(
+      ['A#iU', '....', 'B#..'],
+      {
+        loans: ({ player, rival }) => [
+          {
+            amount: () => 1,
+            from: () => player,
+            resource: () => Iron,
+            to: () => rival,
+          },
+        ],
+      }
+    );
+
+    expect(network.groupAt(player, at(1, 0))).to.equal(
+      network.groupOf(city('A'))
+    );
+    expect(network.groupAt(player, at(1, 0))!.resources.has(Iron)).to.equal(
+      false
+    );
+    expect(network.groupAt(player, at(1, 2))).to.equal(
+      network.groupOf(city('B'))
+    );
+    // Somebody else's city, at the end of our road.
+    expect(network.groupAt(rival, at(1, 0))!.cities.has(city('U'))).to.equal(
+      true
+    );
+    expect(network.groupAt(player, at(1, 1))).to.equal(null);
   });
 
   it('should leave a destroyed city out', (): void => {

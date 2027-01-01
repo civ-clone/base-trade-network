@@ -1,6 +1,6 @@
 {
   "name": "@civ-clone/base-trade-network",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Which of a civilization's cities are joined for trade in civ-clone, and the resources they share, by what a rule set says carries it.",
   "main": "index.js",
   "files": [
